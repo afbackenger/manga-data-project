@@ -63,31 +63,54 @@ def safe_text(tag):
 def parse_mal(html, manga_id):
     soup = BeautifulSoup(html, "html.parser")
 
-    title = safe_text(soup.find("h1"))
+    main_title_tag = soup.find("span", itemprop="name")
+    main_title = main_title_tag.text.strip() if main_title_tag else None
+
+    english_title = None
+
+    info_blocks = soup.find_all("div", class_="spaceit_pad")
+    for div in info_blocks:
+        label = div.find("span", class_="dark_text")
+        if not label:
+            continue
+
+        label_text = label.text.strip()
+        if "English:" in label_text:
+            english_title = div.text.replace("English:", "").strip()
+            break  
+
+    
+        if not english_title:
+            english_title = main_title
     
     score_tag = soup.find("div", class_="score-label")
     score = float(score_tag.text.strip()) if score_tag else None
 
     chapters = volumes = year = None
 
-    for div in soup.select("div.information"):
-        text = div.text.lower()
+    info = soup.find_all("div", class_="spaceit_pad")
 
-        if "chapters:" in text:
-            span = div.find("span")
-            chapters = span.text.strip() if span else None
+    for div in info:
+        text = div.text.strip()
 
-        elif "volumes:" in text:
-            span = div.find("span")
-            volumes = span.text.strip() if span else None
+        if text.startswith("Chapters:"):
+            value = text.replace("Chapters:", "").strip()
+            if value.isdigit():
+                chapters = float(value)
 
-        elif "published:" in text:
-            m = re.search(r"\d{4}", div.text)
-            year = int(m.group()) if m else None
+        elif text.startswith("Volumes:"):
+            value = text.replace("Volumes:", "").strip()
+            if value.isdigit():
+                volumes = float(value)
+
+        elif text.startswith("Published:"):
+            match = re.search(r"\d{4}", text)
+            if match:
+                year = match.group()
 
     return {
-        "manga_id": manga_id,
-        "title": title,
+        "manga_id": int(manga_id),
+        "title": english_title,
         "score": score,
         "chapters": chapters,
         "volumes": volumes,
@@ -112,7 +135,7 @@ print("Total records:", len(records))
 print("Missing titles:", sum(1 for r in records if r["title"] is None))
 
 df = pd.DataFrame(records)
-print(df.size)
+print(len(df))
 
 df = df.rename(columns={"manga_id": "ID"})
 df = df[["ID", "title", "score", "chapters", "volumes", "publication_year"]]
